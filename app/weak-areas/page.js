@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { auth, db } from "@/lib/firebase";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, updateDoc, setDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 
 export default function WeakAreasPage() {
   const [subjects, setSubjects] = useState([]);
   const [weakAreas, setWeakAreas] = useState({});
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const router = useRouter();
 
@@ -19,8 +20,7 @@ export default function WeakAreasPage() {
 
       const snap = await getDoc(doc(db, "users", user.uid));
       if (snap.exists()) {
-        const data = snap.data();
-        setSubjects(data.subjects || []);
+        setSubjects(snap.data().subjects || []);
       }
     };
 
@@ -30,7 +30,10 @@ export default function WeakAreasPage() {
   const addTopic = (subject) => {
     setWeakAreas({
       ...weakAreas,
-      [subject]: [...(weakAreas[subject] || []), { topic: "", level: "Medium" }],
+      [subject]: [
+        ...(weakAreas[subject] || []),
+        { topic: "", level: "Medium" },
+      ],
     });
   };
 
@@ -44,21 +47,36 @@ export default function WeakAreasPage() {
     });
   };
 
-  const saveWeakAreas = async () => {
+  const generatePlan = async () => {
     const user = auth.currentUser;
-    if (!user) {
-      setError("User not logged in");
-      return;
-    }
+    if (!user) return;
+
+    setLoading(true);
+    setError("");
 
     try {
-      await updateDoc(doc(db, "users", user.uid), {
-        weakAreas,
+      await updateDoc(doc(db, "users", user.uid), { weakAreas });
+
+      const res = await fetch("/api/generate-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subjects, weakAreas }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error);
+
+      await setDoc(doc(db, "plans", user.uid), {
+        plan: data.plan,
+        createdAt: new Date(),
       });
 
       router.push("/dashboard");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "AI generation failed");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -67,23 +85,17 @@ export default function WeakAreasPage() {
       <div className="max-w-3xl mx-auto bg-white p-6 rounded-xl shadow">
         <h1 className="text-2xl font-bold mb-4">Weak Areas Setup</h1>
 
-        {error && (
-          <p className="text-red-500 text-sm mb-3">{error}</p>
-        )}
+        {error && <p className="text-red-500 mb-3">{error}</p>}
 
         {subjects.map((subject) => (
           <div key={subject} className="mb-6">
-            <h2 className="font-semibold text-lg mb-2">{subject}</h2>
+            <h2 className="font-semibold mb-2">{subject}</h2>
 
             {(weakAreas[subject] || []).map((item, index) => (
-              <div
-                key={index}
-                className="flex gap-2 mb-2 items-center"
-              >
+              <div key={index} className="flex gap-2 mb-2">
                 <input
-                  type="text"
-                  placeholder="Topic name"
-                  className="flex-1 px-3 py-2 border rounded"
+                  className="flex-1 border px-3 py-2 rounded"
+                  placeholder="Topic"
                   value={item.topic}
                   onChange={(e) =>
                     updateTopic(subject, index, "topic", e.target.value)
@@ -91,7 +103,7 @@ export default function WeakAreasPage() {
                 />
 
                 <select
-                  className="px-3 py-2 border rounded"
+                  className="border px-3 py-2 rounded"
                   value={item.level}
                   onChange={(e) =>
                     updateTopic(subject, index, "level", e.target.value)
@@ -106,7 +118,7 @@ export default function WeakAreasPage() {
 
             <button
               onClick={() => addTopic(subject)}
-              className="text-sm text-indigo-600 mt-1"
+              className="text-indigo-600 text-sm"
             >
               + Add topic
             </button>
@@ -114,10 +126,11 @@ export default function WeakAreasPage() {
         ))}
 
         <button
-          onClick={saveWeakAreas}
-          className="w-full bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700"
+          onClick={generatePlan}
+          disabled={loading}
+          className="w-full bg-indigo-600 text-white py-2 rounded-lg"
         >
-          Save Weak Areas
+          {loading ? "Generating..." : "Generate Study Plan"}
         </button>
       </div>
     </div>

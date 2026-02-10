@@ -1,23 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { auth, db } from "@/lib/firebase";
 import { doc, setDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
 
 export default function ProfileSetupPage() {
   const [subjects, setSubjects] = useState("");
   const [examDate, setExamDate] = useState("");
   const [dailyHours, setDailyHours] = useState("");
+  const [user, setUser] = useState(null);
   const [error, setError] = useState("");
 
   const router = useRouter();
 
-  const handleSaveProfile = async () => {
-    const user = auth.currentUser;
+  // 🔥 WAIT FOR AUTH
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+    });
 
+    return () => unsubscribe();
+  }, []);
+
+  const handleSaveProfile = async () => {
     if (!user) {
-      setError("User not logged in");
+      setError("Auth not ready. Please wait...");
       return;
     }
 
@@ -35,8 +44,7 @@ export default function ProfileSetupPage() {
         createdAt: new Date(),
       });
 
-      // 🔥 CHANGE IS HERE
-      router.push("/weak-areas"); // go to weak areas setup
+      router.push("/weak-areas");
     } catch (err) {
       setError(err.message);
     }
@@ -57,12 +65,14 @@ export default function ProfileSetupPage() {
           type="text"
           placeholder="Subjects (comma separated)"
           className="w-full px-4 py-2 border rounded-lg mb-3"
+          value={subjects}
           onChange={(e) => setSubjects(e.target.value)}
         />
 
         <input
           type="date"
           className="w-full px-4 py-2 border rounded-lg mb-3"
+          value={examDate}
           onChange={(e) => setExamDate(e.target.value)}
         />
 
@@ -70,6 +80,7 @@ export default function ProfileSetupPage() {
           type="number"
           placeholder="Daily study hours"
           className="w-full px-4 py-2 border rounded-lg mb-4"
+          value={dailyHours}
           onChange={(e) => setDailyHours(e.target.value)}
         />
 
