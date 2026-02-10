@@ -20,7 +20,7 @@ export default function LoginPage() {
 
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      router.push("/dashboard");
+      router.push("/dashboard"); // Existing user → dashboard
     } catch (err) {
       setError(err.message);
     }
@@ -63,7 +63,12 @@ export default function LoginPage() {
 
           <p className="text-center text-sm text-gray-500">
             Don’t have an account?{" "}
-            <span className="text-indigo-600 cursor-pointer">Sign up</span>
+            <span
+              className="text-indigo-600 cursor-pointer"
+              onClick={() => router.push("/signup")}
+            >
+              Sign up
+            </span>
           </p>
         </div>
       </div>
