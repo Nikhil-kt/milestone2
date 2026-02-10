@@ -1,23 +1,11 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
 
 export async function POST(req) {
   try {
     const { subjects, weakAreas } = await req.json();
 
-    if (!subjects || !weakAreas) {
-      return NextResponse.json(
-        { error: "Missing input data" },
-        { status: 400 }
-      );
-    }
-
-    const openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    });
-
     const prompt = `
-You are an AI study planner.
+Create a personalized study plan.
 
 Subjects:
 ${subjects.join(", ")}
@@ -25,21 +13,47 @@ ${subjects.join(", ")}
 Weak areas:
 ${JSON.stringify(weakAreas, null, 2)}
 
-Create a weekly study plan with daily tasks.
+Generate a clear daily study plan.
 `;
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo",
-      messages: [{ role: "user", content: prompt }],
-    });
+    const response = await fetch(
+      "https://models.inference.ai.azure.com/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${process.env.GITHUB_TOKEN}`,
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: "You are an AI study planner." },
+            { role: "user", content: prompt },
+          ],
+          temperature: 0.7,
+          max_tokens: 800,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const err = await response.text();
+      console.error("GitHub Models error:", err);
+      return NextResponse.json(
+        { error: "AI generation failed" },
+        { status: 500 }
+      );
+    }
+
+    const data = await response.json();
 
     return NextResponse.json({
-      plan: completion.choices[0].message.content,
+      plan: data.choices[0].message.content,
     });
   } catch (error) {
-    console.error("AI ERROR:", error);
+    console.error("Server error:", error);
     return NextResponse.json(
-      { error: error.message },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }
